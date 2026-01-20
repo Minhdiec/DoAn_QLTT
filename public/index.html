@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Demo Stored Procedure SQL Server</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f3f4f6;
+  margin: 0;
+}
+
+header {
+  background: #1f2937;
+  color: #fff;
+  padding: 16px;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.container {
+  padding: 24px;
+}
+
+.block {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.08);
+}
+
+.block h2 {
+  margin: 0 0 12px;
+}
+
+pre {
+  background: #111827;
+  color: #e5e7eb;
+  padding: 16px;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+button {
+  background: #2563eb;
+  color: white;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1d4ed8;
+}
+
+.msg {
+  margin-left: 12px;
+  font-weight: bold;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 16px;
+}
+
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 8px;
+  font-size: 14px;
+}
+
+th {
+  background: #e5e7eb;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  Demo Stored Procedure SQL Server
+</header>
+
+<div class="container">
+
+<!-- ================= STORED 1 ================= -->
+<div class="block">
+<h2>Stored: sp_CreateOrder_CheckUser</h2>
+<pre>
+CREATE PROCEDURE sp_CreateOrder_CheckUser
+    @user_id INT,
+    @payment_method_id BIGINT,
+    @address NVARCHAR(200),
+    @transport NVARCHAR(100)
+AS
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM users WHERE id = @user_id)
+    BEGIN
+        RAISERROR(N'User không tồn tại', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO orders(user_id, payment_method_id, shipping, transport, status, order_user, address)
+    VALUES (@user_id, @payment_method_id, N'Chờ vận chuyển',
+            @transport, 'PENDING', @user_id, @address);
+END
+</pre>
+
+<button onclick="execSP1()">▶ EXEC sp_CreateOrder_CheckUser</button>
+<span id="msg1" class="msg"></span>
+
+  <h2>Bảng orders (sau mỗi EXEC)</h2>
+  
+  <table>
+  <thead>
+  <tr>
+  <th>ID</th>
+  <th>User ID</th>
+  <th>Created At</th>
+  <th>Payment</th>
+  <th>Shipping</th>
+  <th>Status</th>
+  <th>Note</th>
+  <th>Address</th>
+  <th>Order User</th>
+  <th>Updated</th>
+  <th>Transport</th>
+  </tr>
+  </thead>
+  <tbody id="orders-sp1">
+  <tr><td colspan="11" style="text-align:center">Chưa load dữ liệu</td></tr>
+  </tbody>
+  </table>
+  
+
+</div>
+<!-- ================= STORED 2 ================= -->
+ <br>
+<div class="block">
+<h2>Stored #2</h2>
+<pre>alter PROCEDURE sp_AddOrderDetail_CheckStock
+  @order_id INT,
+  @product_id INT,
+  @quantity INT
+AS
+BEGIN
+  DECLARE @stock INT;
+  DECLARE @price FLOAT;
+
+  -- Kiểm tra order tồn tại
+  IF NOT EXISTS (SELECT 1 FROM orders WHERE order_id = @order_id)
+  BEGIN
+      RAISERROR (N'Đơn hàng không tồn tại', 16, 1);
+      RETURN;
+  END
+
+  -- Lấy tồn kho và giá
+  SELECT 
+      @stock = CAST(Quantily AS INT),
+      @price = Price
+  FROM product
+  WHERE Product_ID = @product_id;
+
+  IF @stock IS NULL
+  BEGIN
+      RAISERROR (N'Sản phẩm không tồn tại', 16, 1);
+      RETURN;
+  END
+
+  IF @stock < @quantity
+  BEGIN
+      RAISERROR (N'Số lượng tồn kho không đủ', 16, 1);
+      RETURN;
+  END
+
+  -- Thêm chi tiết đơn hàng
+  INSERT INTO order_detail(order_id, Product_ID, Quantily, Price)
+  VALUES (@order_id, @product_id, @quantity, @price);
+
+  -- Trừ tồn kho
+ UPDATE product
+SET Quantily = @stock - @quantity
+  WHERE Product_ID = @product_id;
+
+UPDATE orders
+SET amount = (
+  SELECT SUM(Quantily * Price)
+  FROM order_detail
+  WHERE order_id = @order_id
+)
+WHERE order_id = @order_id;
+
+END
+GO</pre>
+<button onclick="execSP2()">▶ EXEC sp_AddOrderDetail_CheckStock</button>
+<span id="msg2" class="msg"></span>
+<div style="display:flex; gap:20px; align-items:flex-start;">
+
+  <div style="flex:1;">
+    <h2>Bảng order_detail</h2>
+    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead>
+        <tr>
+          <th style="border:1px solid #ccc; padding:6px;">Order ID</th>
+          <th style="border:1px solid #ccc; padding:6px;">Product ID</th>
+          <th style="border:1px solid #ccc; padding:6px;">Số lượng</th>
+          <th style="border:1px solid #ccc; padding:6px;">Giá</th>
+        </tr>
+      </thead>
+      <tbody id="order-detail-table">
+        <tr>
+          <td colspan="4" style="border:1px solid #ccc; padding:6px; text-align:center;">
+            Chưa load
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="flex:1;">
+    <h2>Bảng product</h2>
+    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead>
+        <tr>
+          <th style="border:1px solid #ccc; padding:6px;">ID</th>
+          <th style="border:1px solid #ccc; padding:6px;">Tên sản phẩm</th>
+          <th style="border:1px solid #ccc; padding:6px;">Tồn kho</th>
+          <th style="border:1px solid #ccc; padding:6px;">Giá</th>
+        </tr>
+      </thead>
+      <tbody id="product-table">
+        <tr>
+          <td colspan="4" style="border:1px solid #ccc; padding:6px; text-align:center;">
+            Chưa load
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+
+<!-- ================= STORED 3 ================= -->
+<div class="block">
+<h2>Stored #3</h2>
+<pre>/* Chưa có nội dung */</pre>
+<button onclick="execSP3()">▶ EXEC Stored #3</button>
+<span id="msg3" class="msg"></span>
+</div>
+
+<!-- ================= STORED 4 ================= -->
+<div class="block">
+<h2>Stored #4</h2>
+<pre>/* Chưa có nội dung */</pre>
+<button onclick="execSP4()">▶ EXEC Stored #4</button>
+<span id="msg4" class="msg"></span>
+</div>
+
+<!-- ================= STORED 5 ================= -->
+<div class="block">
+<h2>Stored #5</h2>
+<pre>/* Chưa có nội dung */</pre>
+<button onclick="execSP5()">▶ EXEC Stored #5</button>
+<span id="msg5" class="msg"></span>
+</div>
+
+<!-- ================= TRIGGERS ================= -->
+<div class="block"><h2>Trigger #1</h2><pre>/* Chưa có nội dung */</pre>
+<button onclick="execTR1()">▶ EXEC Trigger #1</button>
+<span id="msgTr1" class="msg"></span></div>
+
+<div class="block"><h2>Trigger #2</h2><pre>/* Chưa có nội dung */</pre>
+<button onclick="execTR2()">▶ EXEC Trigger #2</button>
+<span id="msgTr2" class="msg"></span></div>
+
+<div class="block"><h2>Trigger #3</h2><pre>/* Chưa có nội dung */</pre>
+<button onclick="execTR3()">▶ EXEC Trigger #3</button>
+<span id="msgTr3" class="msg"></span></div>
+
+<div class="block"><h2>Trigger #4</h2><pre>/* Chưa có nội dung */</pre>
+<button onclick="execTR4()">▶ EXEC Trigger #4</button>
+<span id="msgTr4" class="msg"></span></div>
+
+<div class="block"><h2>Trigger #5</h2><pre>/* Chưa có nội dung */</pre>
+<button onclick="execTR5()">▶ EXEC Trigger #5</button>
+<span id="msgTr5" class="msg"></span></div>
+
+<!-- ================= TABLE ================= -->
+
+
+</div>
+
+<script>
+async function callExec(url, msgId, body = {}) {
+  document.getElementById(msgId).innerText = "Đang thực thi...";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  document.getElementById(msgId).innerText = data.message || "Đã EXEC";
+  loadOrders("orders-sp1");
+  
+
+}
+
+// EXEC câu 1
+async function execSP1() {
+  document.getElementById("msg1").innerText = "Đang thực thi...";
+
+  const res = await fetch("/exec/sp-create-order", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      user_id: 11,
+      payment_method_id: 2,
+      address: "Quận 10",
+      transport: "GHN"
+    })
+  });
+
+  const data = await res.json();
+  document.getElementById("msg1").innerText = data.message;
+
+  loadOrders("orders-sp1");
+}
+// EXEC câu 2
+async function execSP2() {
+  document.getElementById("msg2").innerText = "Đang thực thi...";
+
+  const res = await fetch("/exec/sp-add-order-detail", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      order_id: 42,
+      product_id: 23,
+      quantity: 1
+    })
+  });
+
+  const data = await res.json();
+  document.getElementById("msg2").innerText = data.message;
+
+  //loadOrders("orders-sp1");
+  loadOrderDetails();
+  loadProducts();
+}
+
+function execSP3(){ callExec("/exec/sp3","msg3"); }
+function execSP4(){ callExec("/exec/sp4","msg4"); }
+function execSP5(){ callExec("/exec/sp5","msg5"); }
+
+// TRIGGER (EXEC bằng hành động gây trigger)
+function execTR1(){ callExec("/exec/tr1","msgTr1"); }
+function execTR2(){ callExec("/exec/tr2","msgTr2"); }
+function execTR3(){ callExec("/exec/tr3","msgTr3"); }
+function execTR4(){ callExec("/exec/tr4","msgTr4"); }
+function execTR5(){ callExec("/exec/tr5","msgTr5"); }
+
+async function loadOrders(targetId) {
+  const r = await fetch("/orders");
+  const data = await r.json();
+
+  let html = "";
+  data.forEach(o => {
+    html += `<tr>
+      <td>${o.order_id}</td>
+      <td>${o.user_id}</td>
+      <td>${o.created_at}</td>
+      <td>${o.payment_method_id}</td>
+      <td>${o.shipping}</td>
+      <td>${o.status}</td>
+      <td>${o.note ?? ""}</td>
+      <td>${o.address}</td>
+      <td>${o.order_user}</td>
+      <td>${o.updated_at ?? ""}</td>
+      <td>${o.transport}</td>
+    </tr>`;
+  });
+
+  document.getElementById(targetId).innerHTML = html;
+}
+
+async function loadOrderDetails() {
+  const r = await fetch("/order-details");
+  const data = await r.json();
+
+  let html = "";
+  data.forEach(d => {
+    html += `<tr>
+      <td>${d.order_id}</td>
+      <td>${d.Product_ID}</td>
+      <td>${d.Quantily}</td>
+      <td>${d.Price}</td>
+    </tr>`;
+  });
+
+  document.getElementById("order-detail-table").innerHTML = html;
+}
+
+async function loadProducts() {
+  const r = await fetch("/products");
+  const data = await r.json();
+
+  let html = "";
+  data.forEach(p => {
+    html += `<tr>
+      <td>${p.Product_ID}</td>
+      <td>${p.Name}</td>
+      <td>${p.Quantily}</td>
+      <td>${p.Price}</td>
+    </tr>`;
+  });
+
+  document.getElementById("product-table").innerHTML = html;
+}
+loadOrders("orders-sp1");
+loadOrderDetails();
+loadProducts();
+
+</script>
+
+</body>
+</html>
